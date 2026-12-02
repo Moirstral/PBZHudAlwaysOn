@@ -15,6 +15,55 @@
 local MOD = 'PBZHudAlwaysOn'
 local function log(message) print('[' .. MOD .. '] ' .. tostring(message)) end
 
+---------------------------------------------------------------------------------------------------
+-- 配置：与 main.lua 同目录的 PBZHudAlwaysOn.ini，只有两项。
+-- 读不到文件 / 读不懂某个值就用默认值，绝不因为配置问题让模组连日志都不打。
+
+local CONFIG_FILE = 'PBZHudAlwaysOn.ini'
+local CONFIG = {
+  enabled = true,       -- true = 接管常显；false = 完全交还游戏
+  toggleKey = 'F1',     -- UE4SS 键名；none = 不绑定
+  loaded = false,       -- 真的读到了文件（日志与测试用）
+}
+
+-- 脚本自身所在目录。io.open 的相对路径基准是游戏工作目录（Binaries/Win64），
+-- 不能直接写文件名，否则读的是别处。
+local function scriptDir()
+  if type(debug) ~= 'table' or type(debug.getinfo) ~= 'function' then return '' end
+  -- 用闭包包一层：直接 pcall(debug.getinfo, 1, 'S') 在部分 Lua 实现里
+  -- level 1 会落到 pcall 这个 C 函数上，取到 '=[C]'。
+  local ok, info = pcall(function() return debug.getinfo(1, 'S') end)
+  if not ok or type(info) ~= 'table' then return '' end
+  local source = tostring(info.source or ''):gsub('^@', '')
+  return source:match('^(.*[\\/])') or ''
+end
+
+local function readConfig()
+  local file = io.open(scriptDir() .. CONFIG_FILE, 'r')
+  if not file then
+    log('config: ' .. CONFIG_FILE .. ' not found next to main.lua, using defaults')
+    return
+  end
+  CONFIG.loaded = true
+  for line in file:lines() do
+    line = line:gsub('[;#].*$', '')
+    local key, value = line:match('^%s*([%w_]+)%s*=%s*(.-)%s*$')
+    if key and value ~= '' then
+      key = key:lower():gsub('_', '')
+      if key == 'enabled' then
+        local lowered = value:lower()
+        CONFIG.enabled = not (lowered == 'false' or lowered == '0'
+          or lowered == 'off' or lowered == 'no')
+      elseif key == 'togglekey' then
+        CONFIG.toggleKey = value
+      end
+    end
+  end
+  file:close()
+end
+
+readConfig()
+
 local SECONDS_PRELOAD = 1.5   -- PreLoadMap 提前冻结
 local SECONDS_SETTLE = 1.0    -- PostHook 后等新世界控件落定
 local SECONDS_OBSERVE = 1.5   -- 再观察一段才重新读 UObject
@@ -93,6 +142,7 @@ end
 
 local state = {
   alive = true,
+  enabled = CONFIG.enabled, -- 总开关；按键运行时切换，不写盘
   armed = false,
   frozen = false,
   hardFreeze = false,
@@ -382,6 +432,7 @@ end
 
 local function arm()
   if state.armed then return true end
+  if not state.enabled then return false end
   if not refreshLayout(true) then return false end
   local changed = applyTracks('hide', true)
   applyHudMode(1) -- EPBZHUDVisibility.AlwaysShow
@@ -766,6 +817,47 @@ local function guardFadeDirection()
 end
 
 ---------------------------------------------------------------------------------------------------
+-- 总开关与热键：ini 里的 enabled 决定启动状态，toggle_key 每次按下切换，
+-- 只改运行状态不写盘，重启后回到 ini 的值。
+
+local function toggleEnabled()
+  state.enabled = not state.enabled
+  state.clearVotes = 0
+  if state.enabled then
+    log('enabled by key: taking over the HUD again')
+  else
+    log('disabled by key: handing the HUD back to the game')
+    disarm('disabled')
+  end
+end
+
+local function bindToggleKey()
+  local name = tostring(CONFIG.toggleKey or ''):upper():match('^%s*(.-)%s*$') or ''
+  if name == '' or name == 'NONE' then
+    log('config: toggle key unbound')
+    return
+  end
+  if type(RegisterKeyBind) ~= 'function' or type(Key) ~= 'table' or Key[name] == nil then
+    log('config: toggle key ' .. name .. ' not bound (unknown key name or no key API)')
+    return
+  end
+  local ok = pcall(function()
+    RegisterKeyBind(Key[name], function()
+      if type(ExecuteInGameThread) == 'function' then
+        ExecuteInGameThread(function() pcall(toggleEnabled) end)
+      else
+        pcall(toggleEnabled)
+      end
+    end)
+  end)
+  if ok then
+    log('config: ' .. name .. ' toggles always-on')
+  else
+    log('config: could not bind toggle key ' .. name)
+  end
+end
+
+---------------------------------------------------------------------------------------------------
 -- 帧循环：只做状态记账与低频复查，不写透明度
 
 local function frame(now)
@@ -784,6 +876,12 @@ local function frame(now)
     return
   end
   if now < state.guardUntil then return end
+
+  -- 关闭态只负责把 HUD 交还一次，之后不再读任何 UObject；按键打开后从这里恢复。
+  if not state.enabled then
+    disarm('disabled')
+    return
+  end
 
   if now >= state.nextProbeAt then
     state.nextProbeAt = now + PROBE_INTERVAL
@@ -885,5 +983,13 @@ installAnimationHooks()
 installPropertyHooks()
 installDialogueHooks()
 installMapHooks()
-PBZHudAlwaysOn = { shutdown = shutdown, state = state }
-log('loaded (no configuration, always on)')
+bindToggleKey()
+PBZHudAlwaysOn = {
+  shutdown = shutdown,
+  state = state,
+  config = CONFIG,
+  toggle = toggleEnabled,
+}
+log('loaded; enabled=' .. tostring(state.enabled)
+  .. ', toggle key ' .. tostring(CONFIG.toggleKey)
+  .. (CONFIG.loaded and '' or ' (defaults)'))

@@ -2,8 +2,8 @@
 """Install PBZHudAlwaysOn into the UE4SS Mods folder.
 
 Dry run by default. Pass --apply to write files; --sync is required when the
-target directory already exists. Only runtime files are copied; no settings
-file is generated and no other mod is touched.
+target directory already exists. Only runtime files are copied; the player
+config is created once and never overwritten, and no other mod is touched.
 """
 
 import argparse
@@ -19,6 +19,8 @@ MOD_NAME = "PBZHudAlwaysOn"
 RUNTIME = [Path("enabled.txt")] + [
     path.relative_to(SOURCE) for path in sorted((SOURCE / "Scripts").glob("*.lua"))
 ]
+# Players edit this one; --sync must never reset it.
+CONFIG = Path("Scripts/PBZHudAlwaysOn.ini")
 
 
 def digest(path: Path) -> str:
@@ -37,11 +39,15 @@ def main() -> None:
         parser.error(f"{target} already exists; pass --sync to update it")
 
     print(f"{'INSTALL' if args.apply else 'DRY RUN'} -> {target}")
-    for relative in RUNTIME:
+    files = RUNTIME + [CONFIG]
+    for relative in files:
         source = SOURCE / relative
         destination = target / relative
         if not source.is_file():
             parser.error(f"missing runtime file: {source}")
+        if relative == CONFIG and destination.is_file():
+            print(f"  keep    {relative.as_posix()} (player config)")
+            continue
         same = destination.is_file() and digest(source) == digest(destination)
         if same:
             print(f"  keep    {relative.as_posix()}")
@@ -52,7 +58,7 @@ def main() -> None:
             shutil.copyfile(source, destination)
 
     if not args.apply:
-        print(f"{len(RUNTIME)} files would be installed; nothing was written")
+        print(f"{len(files)} files would be installed; nothing was written")
 
 
 if __name__ == "__main__":

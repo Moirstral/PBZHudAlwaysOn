@@ -241,6 +241,9 @@ function RegisterHook(path, pre, post)
   HOOKS[path] = { pre = pre, post = post }
   return #HOOKS, #HOOKS + 1000
 end
+local KEY_BINDS = {}
+Key = { F1 = 'F1', F12 = 'F12', END = 'END' }
+function RegisterKeyBind(key, fn) KEY_BINDS[#KEY_BINDS + 1] = { key = key, fn = fn } end
 function UnregisterHook(_, _, _) UNREGISTERED = UNREGISTERED + 1 end
 function RegisterLoadMapPreHook(fn) LOAD_PRE = fn end
 function RegisterLoadMapPostHook(fn) LOAD_POST = fn end
@@ -414,6 +417,27 @@ LOAD_POST()
 step(3.2)
 eq(PBZHudAlwaysOn.state.frozen, false, 'map guard released')
 eq(PBZHudAlwaysOn.state.armed, true, 're-arm after map load')
+
+-- 总开关：ini 默认开、热键默认 F1；关闭立刻交还游戏，再按一次重新接管。
+eq(PBZHudAlwaysOn.config.loaded, true, 'config ini read from next to main.lua')
+eq(PBZHudAlwaysOn.config.enabled, true, 'config switch defaults to on')
+eq(PBZHudAlwaysOn.config.toggleKey, 'F1', 'config toggle key defaults to F1')
+eq(#KEY_BINDS, 1, 'toggle key bound once')
+eq(KEY_BINDS[1].key, 'F1', 'F1 is the bound toggle key')
+
+local hideCallsBeforeToggle = layout2.hideCalls
+KEY_BINDS[1].fn()
+eq(PBZHudAlwaysOn.state.enabled, false, 'key press turns always-on off')
+step(0.3)
+eq(PBZHudAlwaysOn.state.armed, false, 'disabled state hands the HUD back')
+eq(layout2.hudMode, 0, 'disabled state restores the game HUD mode')
+eq(layout2.hideCalls, hideCallsBeforeToggle + 1, 'disabled state hides through the game')
+
+KEY_BINDS[1].fn()
+eq(PBZHudAlwaysOn.state.enabled, true, 'second press turns it back on')
+step(0.3)
+eq(PBZHudAlwaysOn.state.armed, true, 're-armed after switching back on')
+eq(layout2.hudMode, 1, 'switch-on re-applies AlwaysShow')
 
 -- 静态约束：不抢写透明度，不依赖 PBZMoConfig。
 local file = assert(io.open('PBZHudAlwaysOn/Scripts/main.lua', 'r'))

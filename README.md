@@ -1,17 +1,32 @@
 # PBZHudAlwaysOn
 
-影之刃零独立 UE4SS Lua 模组：游戏原生 HUD 常显，无配置、无开关、无热键，不依赖 PBZMoConfig 或其他模组。
+影之刃零独立 UE4SS Lua 模组：游戏原生 HUD 常显。配置只有两项——总开关（默认开）和切换热键（默认 F1），写在模组目录自己的 ini 里，不依赖 PBZMoConfig 或其他模组。
 
 ## 安装
 
-退出游戏后把整个 `PBZHudAlwaysOn` 目录放进 `ue4ss/Mods/`，保留 `enabled.txt` 和 `Scripts/main.lua`。开发目录可运行：
+退出游戏后把整个 `PBZHudAlwaysOn` 目录放进 `ue4ss/Mods/`，保留 `enabled.txt`、`Scripts/main.lua` 和 `Scripts/PBZHudAlwaysOn.ini`。开发目录可运行：
 
 ```bash
 python PBZHudAlwaysOn/install_to_game.py --mods-dir <Mods目录>            # 预览
 python PBZHudAlwaysOn/install_to_game.py --mods-dir <Mods目录> --apply --sync
 ```
 
-安装器只复制运行时文件，不生成 ini、不覆盖玩家已有配置、不改动其他模组。它只负责 HUD 容器层常显，不干预具体控件，因此可以和 PBZMoHUD 的「隐藏原生 HUD」共存；但不要同时打开 PBZMoHUD 的 `NativeHudAlwaysVisible`，两套常显都会去还原动画轨道，会互相打架。
+安装器只复制运行时文件与默认配置，不碰游戏自己的存档和设置。`--sync` 更新代码时会保留安装目录里已有的 `PBZHudAlwaysOn.ini`，玩家改过的值不会被重置；想恢复默认就删掉那个文件再装一次。
+
+## 配置
+
+`Scripts/PBZHudAlwaysOn.ini`，与 `main.lua` 同目录，只有两项。改完需重载模组或重启游戏：
+
+```ini
+enabled    = true   ; true = 接管原生 HUD 让它常显；false = 完全交还游戏
+toggle_key = F1     ; 切换总开关的按键，UE4SS 键名；none = 不绑定
+```
+
+- `enabled = false` 时模组照常加载、钩子照常注册，但不接管 HUD，游戏行为与没装模组一致；随时可以按热键打开。
+- `toggle_key` 每次按下切换一次，只改运行状态、不写回 ini，重启后回到文件里的值。`F1` 可能与其他模组冲突（例如 AnalogMovement 占用 F1、F7~F10），可改成 `END`、`F12` 之类；换键要重启。
+- 文件缺失、键名拼错或值读不懂时用默认值（开 + F1），日志里会写明，不会因为配置问题静默失效。
+
+本模组只负责 HUD 容器层常显，不干预具体控件，因此可以和 PBZMoHUD 的「隐藏原生 HUD」共存；但不要同时打开 PBZMoHUD 的 `NativeHudAlwaysVisible`，两套常显都会去还原动画轨道，会互相打架。
 
 ## 原理
 
@@ -48,12 +63,14 @@ python PBZHudAlwaysOn/install_to_game.py --mods-dir <Mods目录> --apply --sync
 
 状态迁移写入 `UE4SS.log`，前缀 `[PBZHudAlwaysOn]`：
 
+- `loaded; enabled=true, toggle key F1`（ini 没读到时末尾带 `(defaults)`）、`config: F1 toggles always-on`
 - `animation hooks installed: 10/10`、`opacity guard hook installed: true`、`dialogue hooks installed: true/true`
 - `bound HUD layout; fade-out tracks=N fade-in tracks=M parts=K hud-mode=X`
 - `always-visible armed; disabled N fade-out tracks`
 - `replayed hudshowencounter to reveal hidden HUD (K widgets restored)`
 - `rebound active HUD layout; disabled N fade-out tracks`（复活换实例后出现）
-- `handed HUD back to the game (cutscene|dialogue|menu|ui-cursor|dead|...)`
+- `enabled by key: taking over the HUD again` / `disabled by key: handing the HUD back to the game`
+- `handed HUD back to the game (cutscene|dialogue|menu|ui-cursor|dead|disabled|shutdown)`
 - `map freeze: ...` / `map guard released`
 - `bind pending: <原因>`（每 5 秒最多一条，绑定成功后不再出现）
 
@@ -69,4 +86,4 @@ node PBZHudAlwaysOn/tests/run.js
 python PBZHudAlwaysOn/install_to_game.py
 ```
 
-离线用例覆盖钩子注册、淡出禁用 / 淡入放行、过场与对话与界面与死亡交还、外部隐藏功能控件后不被抢回、换图冻结期零 UObject 访问、静态无透明度抢写与无框架依赖。离线用例不代替实机验收：真实动画绑定、对话状态机与界面输入模式仍需在游戏内确认。
+离线用例覆盖钩子注册、淡出禁用 / 淡入放行、过场与对话与界面与死亡交还、外部隐藏功能控件后不被抢回、换图冻结期零 UObject 访问、ini 默认值与热键切换后交还/重新接管、静态无透明度抢写与无框架依赖。离线用例不代替实机验收：真实动画绑定、对话状态机、界面输入模式与热键注册仍需在游戏内确认。
