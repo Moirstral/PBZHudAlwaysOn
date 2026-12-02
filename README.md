@@ -4,18 +4,18 @@
 
 ## 安装
 
-退出游戏后把整个 `PBZHudAlwaysOn` 目录放进 `ue4ss/Mods/`，保留 `enabled.txt`、`Scripts/main.lua` 和 `Scripts/PBZHudAlwaysOn.ini`。开发目录可运行：
+退出游戏后把整个 `PBZHudAlwaysOn` 目录放进 `ue4ss/Mods/`，保留 `enabled.txt`、`Scripts/main.lua` 和 `Scripts/Settings.ini`。开发目录可运行：
 
 ```bash
 python PBZHudAlwaysOn/install_to_game.py --mods-dir <Mods目录>            # 预览
 python PBZHudAlwaysOn/install_to_game.py --mods-dir <Mods目录> --apply --sync
 ```
 
-安装器只复制运行时文件与默认配置，不碰游戏自己的存档和设置。`--sync` 更新代码时会保留安装目录里已有的 `PBZHudAlwaysOn.ini`，玩家改过的值不会被重置；想恢复默认就删掉那个文件再装一次。
+安装器只复制运行时文件与默认配置，不碰游戏自己的存档和设置。`--sync` 更新代码时会保留安装目录里已有的 `Settings.ini`，玩家改过的值不会被重置；想恢复默认就删掉那个文件再装一次。
 
 ## 配置
 
-`Scripts/PBZHudAlwaysOn.ini`，与 `main.lua` 同目录，只有两项。改完需重载模组或重启游戏：
+`Scripts/Settings.ini`，与 `main.lua` 同目录，只有两项：
 
 ```ini
 enabled    = true   ; true = 接管原生 HUD 让它常显；false = 完全交还游戏
@@ -23,7 +23,7 @@ toggle_key = F1     ; 切换总开关的按键，UE4SS 键名；none = 不绑定
 ```
 
 - `enabled = false` 时模组照常加载、钩子照常注册，但不接管 HUD，游戏行为与没装模组一致；随时可以按热键打开。
-- `toggle_key` 每次按下切换一次，只改运行状态、不写回 ini，重启后回到文件里的值。`F1` 可能与其他模组冲突（例如 AnalogMovement 占用 F1、F7~F10），可改成 `END`、`F12` 之类；换键要重启。
+- `toggle_key` 每次按下切换一次，并把新的 `enabled` 值写回 `Settings.ini`——只改那一行的值，注释、`toggle_key` 和空行都原样保留，重启后保持切换后的状态。`F1` 可能与其他模组冲突（例如 AnalogMovement 占用 F1、F7~F10），可改成 `END`、`F12` 之类；换键要重启。
 - 文件缺失、键名拼错或值读不懂时用默认值（开 + F1），日志里会写明，不会因为配置问题静默失效。
 
 本模组只负责 HUD 容器层常显，不干预具体控件，因此可以和 PBZMoHUD 的「隐藏原生 HUD」共存；但不要同时打开 PBZMoHUD 的 `NativeHudAlwaysVisible`，两套常显都会去还原动画轨道，会互相打架。
@@ -69,7 +69,7 @@ toggle_key = F1     ; 切换总开关的按键，UE4SS 键名；none = 不绑定
 - `always-visible armed; disabled N fade-out tracks`
 - `replayed hudshowencounter to reveal hidden HUD (K widgets restored)`
 - `rebound active HUD layout; disabled N fade-out tracks`（复活换实例后出现）
-- `enabled by key: taking over the HUD again` / `disabled by key: handing the HUD back to the game`
+- `enabled by key (saved to Settings.ini): taking over the HUD again` / `disabled by key (saved to Settings.ini): handing the HUD back to the game`；写盘失败时括号里是 `not saved to Settings.ini`
 - `handed HUD back to the game (cutscene|dialogue|menu|ui-cursor|dead|disabled|shutdown)`
 - `map freeze: ...` / `map guard released`
 - `bind pending: <原因>`（每 5 秒最多一条，绑定成功后不再出现）

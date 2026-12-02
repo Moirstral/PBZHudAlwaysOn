@@ -425,9 +425,25 @@ eq(PBZHudAlwaysOn.config.toggleKey, 'F1', 'config toggle key defaults to F1')
 eq(#KEY_BINDS, 1, 'toggle key bound once')
 eq(KEY_BINDS[1].key, 'F1', 'F1 is the bound toggle key')
 
+local function iniEnabled()
+  local handle = assert(io.open('PBZHudAlwaysOn/Scripts/Settings.ini', 'r'))
+  local body = handle:read('*a')
+  handle:close()
+  return body:match('enabled%s*=%s*([%w]+)')
+end
+local function iniBody()
+  local handle = assert(io.open('PBZHudAlwaysOn/Scripts/Settings.ini', 'r'))
+  local body = handle:read('*a')
+  handle:close()
+  return body
+end
+local iniBefore = iniBody()
+eq(iniEnabled(), 'true', 'Settings.ini starts with enabled=true')
+
 local hideCallsBeforeToggle = layout2.hideCalls
 KEY_BINDS[1].fn()
 eq(PBZHudAlwaysOn.state.enabled, false, 'key press turns always-on off')
+eq(iniEnabled(), 'false', 'key press writes enabled=false back to Settings.ini')
 step(0.3)
 eq(PBZHudAlwaysOn.state.armed, false, 'disabled state hands the HUD back')
 eq(layout2.hudMode, 0, 'disabled state restores the game HUD mode')
@@ -435,6 +451,8 @@ eq(layout2.hideCalls, hideCallsBeforeToggle + 1, 'disabled state hides through t
 
 KEY_BINDS[1].fn()
 eq(PBZHudAlwaysOn.state.enabled, true, 'second press turns it back on')
+eq(iniEnabled(), 'true', 'second press writes enabled=true back')
+eq(iniBody(), iniBefore, 'write-back keeps comments and layout untouched')
 step(0.3)
 eq(PBZHudAlwaysOn.state.armed, true, 're-armed after switching back on')
 eq(layout2.hudMode, 1, 'switch-on re-applies AlwaysShow')

@@ -20,7 +20,9 @@ RUNTIME = [Path("enabled.txt")] + [
     path.relative_to(SOURCE) for path in sorted((SOURCE / "Scripts").glob("*.lua"))
 ]
 # Players edit this one; --sync must never reset it.
-CONFIG = Path("Scripts/PBZHudAlwaysOn.ini")
+CONFIG = Path("Scripts/Settings.ini")
+# Earlier builds used this name; migrate it instead of leaving a dead file behind.
+LEGACY_CONFIG = Path("Scripts/PBZHudAlwaysOn.ini")
 
 
 def digest(path: Path) -> str:
@@ -39,6 +41,11 @@ def main() -> None:
         parser.error(f"{target} already exists; pass --sync to update it")
 
     print(f"{'INSTALL' if args.apply else 'DRY RUN'} -> {target}")
+    legacy = target / LEGACY_CONFIG
+    if legacy.is_file() and not (target / CONFIG).is_file():
+        print(f"  move    {LEGACY_CONFIG.as_posix()} -> {CONFIG.as_posix()} (keeps player settings)")
+        if args.apply:
+            legacy.replace(target / CONFIG)
     files = RUNTIME + [CONFIG]
     for relative in files:
         source = SOURCE / relative

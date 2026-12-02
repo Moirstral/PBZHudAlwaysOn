@@ -6,10 +6,10 @@ local MOD = 'PBZHudAlwaysOn'
 local function log(message) print('[' .. MOD .. '] ' .. tostring(message)) end
 
 ---------------------------------------------------------------------------------------------------
--- 配置：与 main.lua 同目录的 PBZHudAlwaysOn.ini，只有两项。
+-- 配置：与 main.lua 同目录的 Settings.ini，只有两项。
 -- 读不到文件 / 读不懂某个值就用默认值，绝不因为配置问题让模组连日志都不打。
 
-local CONFIG_FILE = 'PBZHudAlwaysOn.ini'
+local CONFIG_FILE = 'Settings.ini'
 local CONFIG = {
   enabled = true,       -- true = 接管常显；false = 完全交还游戏
   toggleKey = 'F1',     -- UE4SS 键名；none = 不绑定
@@ -810,13 +810,51 @@ end
 -- 总开关与热键：ini 里的 enabled 决定启动状态，toggle_key 每次按下切换，
 -- 只改运行状态不写盘，重启后回到 ini 的值。
 
+-- 写回只改 enabled 那一行的值：注释、toggle_key、空行与行尾注释原样保留。
+-- 文件被删掉时按当前内存状态补一份最小配置。
+local function saveEnabled()
+  local path = scriptDir() .. CONFIG_FILE
+  local value = state.enabled and 'true' or 'false'
+  local out = {}
+  local replaced = false
+  local file = io.open(path, 'r')
+  if file then
+    for line in file:lines() do
+      local prefix, key, assign, raw, rest = line:match('^(%s*)([%w_]+)(%s*=%s*)([^;#]*)(.*)$')
+      if key and not replaced and key:lower():gsub('_', '') == 'enabled' then
+        local spaces = raw:match('([ \t]*)$') or ''
+        out[#out + 1] = prefix .. key .. assign .. value .. spaces .. rest
+        replaced = true
+      else
+        out[#out + 1] = line
+      end
+    end
+    file:close()
+  end
+  if not replaced then
+    out[#out + 1] = 'enabled    = ' .. value
+  end
+  local write = io.open(path, 'w')
+  if not write then
+    log('config: cannot write ' .. CONFIG_FILE)
+    return false
+  end
+  write:write(table.concat(out, '\n') .. '\n')
+  write:close()
+  CONFIG.loaded = true
+  return true
+end
+
 local function toggleEnabled()
   state.enabled = not state.enabled
+  CONFIG.enabled = state.enabled
   state.clearVotes = 0
+  local where = saveEnabled() and ('saved to ' .. CONFIG_FILE)
+    or ('not saved to ' .. CONFIG_FILE)
   if state.enabled then
-    log('enabled by key: taking over the HUD again')
+    log('enabled by key (' .. where .. '): taking over the HUD again')
   else
-    log('disabled by key: handing the HUD back to the game')
+    log('disabled by key (' .. where .. '): handing the HUD back to the game')
     disarm('disabled')
   end
 end
