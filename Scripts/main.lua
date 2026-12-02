@@ -1,16 +1,6 @@
 -- PBZHudAlwaysOn
--- 独立 UE4SS Lua 模组：游戏原生 HUD 常显，不依赖 PBZMoConfig 或其他模组。
---
--- 为什么不逐帧写 RenderOpacity：
---   W_FrontEndHUDLayout 的自动隐藏会播两条 UMG 动画（hudhide 淡出、
---   hudshowencounter 淡入；蓝图隐藏时还会把淡入动画反向播一遍）。
---   动画每帧由 MovieScene 直接写控件属性，事后再写回 1 必然露出一帧。
---   这里改成在动画播放前关掉「淡出方向」的轨道评估：动画照常播，
---   但淡出轨道不写 RenderOpacity / Visibility，因此没有可闪的那一帧。
---   淡入轨道保持原样，HUD 出现仍是游戏原本的平滑淡入。
---
+-- 游戏原生 HUD 常显
 -- 过场 / 对话 / 菜单输入态：撤销接管并把轨道还给游戏，由原生逻辑隐藏 HUD。
--- 换图：冻结期零 UObject 接触，PostHook + 沉降 + 观察期后重新绑定。
 
 local MOD = 'PBZHudAlwaysOn'
 local function log(message) print('[' .. MOD .. '] ' .. tostring(message)) end
